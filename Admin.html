@@ -1,7 +1,7 @@
 <!doctype html><html lang=hu><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Globo Gym • Admin</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#090c11;color:#eef6fa;font:16px/1.5 system-ui;--m:#46efcb}main{max-width:760px;margin:auto;padding:20px 14px 150px}header{font:bold italic 24px Arial;letter-spacing:-1px;margin:12px 0 24px}em,b,summary{color:var(--m)}h1{font-size:25px}h2{font-size:18px;margin:0 0 12px}article,details{background:#151b28;border-radius:20px;padding:17px;margin:12px 0}input,select,textarea,button{font:inherit;color:inherit;background:#0b111c;border:1px solid #364357;padding:12px;border-radius:12px;min-width:0;width:100%;margin:5px 0 10px;color-scheme:dark}textarea{resize:vertical}button,summary{font-weight:bold;cursor:pointer}button{background:#243042;border:none}button:disabled{opacity:.55}.primary,.chosen{background:var(--m);color:#08241e}label,p{font-size:14px;color:#c2d2df}.row,nav{display:flex;align-items:center;gap:8px}.row>*{flex:1;min-width:0}nav button{font-size:14px;padding:12px 3px}input[type=checkbox]{width:auto;margin:8px}img{max-width:100%;border-radius:14px;max-height:300px}footer{position:fixed;bottom:0;left:0;right:0;background:#0e1520;padding:10px 16px;box-shadow:0 -4px 20px #0005}footer>*{display:block;max-width:720px;margin:auto}#msg{color:#ffd69c;font-size:14px;text-align:center;margin-bottom:6px}.danger{color:#ffb5ab}#exit{float:right;width:auto;font-size:13px;margin:0;padding:8px}summary{padding:7px 0}small{color:#b4c7d6}
-</style><main><button hidden id=exit>Kilépés</button><header>GLOBO <em>GYM</em>　<small>ADMIN</small></header>
+.push{padding:14px;background:#0b2526;border-radius:14px;margin:12px 0;overflow-wrap:anywhere}.push label{display:flex;align-items:center;color:var(--m);font-weight:bold;cursor:pointer}.push input{width:20px;height:20px;accent-color:var(--m);flex:none}.push small{display:block}.push strong{display:block;margin:9px 0 3px}footer{max-height:32vh;overflow:auto}</style><main><button hidden id=exit>Kilépés</button><header>GLOBO <em>GYM</em>　<small>ADMIN</small></header>
 <form id=login><article><h1>Tulajdonosi belépés</h1><label>E-mail-cím<input id=email required type=email autocomplete=username></label><label>Jelszó<input id=pw required type=password autocomplete=current-password></label><button class=primary>Belépés</button></article></form>
 <div id=edit hidden><nav></nav><section></section></div></main><footer><div id=msg role=status></div><button hidden class=primary id=save>Módosítások közzététele</button></footer>
 <script>
@@ -10,7 +10,7 @@ let doc,revision,tab=0,dirty=false,token='',refresh='',work=0
 const days=['Hétfő','Kedd','Szerda','Csütörtök','Péntek','Szombat','Vasárnap'],names=['Árak','Nyitvatartás','Hírek'],escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 async function post(path,body,retry=true){
 const h={'Content-Type':'application/json',apikey:api}
-if(path.includes('rpc'))h.Authorization='Bearer '+token
+if(path.includes('rpc')||path.includes('functions/'))h.Authorization='Bearer '+token
 const r=await fetch(url+path,{method:'POST',headers:h,body:JSON.stringify(body),signal:AbortSignal.timeout(30000)})
 if(r.status===401&&refresh&&retry&&path.includes('rpc')){session(await post('/auth/v1/token?grant_type=refresh_token',{refresh_token:refresh},false));return post(path,body,false)}
 const a=await r.json().catch(()=>({}))
@@ -20,7 +20,7 @@ function session(s){token=s.access_token;refresh=s.refresh_token}
 const manage=b=>post('/rest/v1/rpc/gg_manage',b)
 $('#login').onsubmit=async e=>{e.preventDefault();e.submitter.disabled=true;try{
 session(await post('/auth/v1/token?grant_type=password',{email:$('#email').value.trim(),password:$('#pw').value}))
-$('#pw').value='';const b=await manage({});doc=b.doc;revision=b.revision
+$('#pw').value='';const b=await manage({});doc=b.doc;revision=b.revision;await loadDelivery()
 $('#login').hidden=true;$('#edit').hidden=$('#exit').hidden=$('#save').hidden=false;draw();msg('Betöltve · '+revision+'. változat')
 }catch(e){msg(e.message)}finally{$('#login button').disabled=false}}
 $('#exit').onclick=async()=>{if(dirty&&!confirm('Eldobod a mentetlen módosításokat?'))return;dirty=false;try{await fetch(url+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:api,Authorization:'Bearer '+token},signal:AbortSignal.timeout(4000)})}finally{location.reload()}}
@@ -33,11 +33,30 @@ function time(el,x,j){if(!el.value){el.value=hm(x[j]);return}x[j]=el.valueAsNumb
 function prices(){let i=0;return [['Konditerem','Jegy','10 alkalom','15 alkalom','Havi'],['Csoportos órák','Jegy','10 alkalom','15 alkalom'],['Infrabicikli','Egy alkalom','4 alkalom','8 alkalom','15 alkalom']].map(([t,...ls])=>'<article><h2>'+t+' · Ft</h2>'+ls.map(l=>'<label class=row><span>'+l+'</span><input type=number min=0 max=9999999 value="'+(doc.prices[i]??'')+'" oninput="doc.prices['+(i++)+']=this.value===\'\'?null:Number(this.value);change()"></label>').join('')+'</article>').join('')}
 function schedule(){return '<h1>Rendkívüli napok</h1><p>Új kivételnél alapból zárva lesz a terem. Nyitáshoz adj hozzá idősávot. A változás az infra időpontjait is érinti. A korábbi foglalásokat és órákat külön ellenőrizd.</p><div class=row><input type=date id=day><button onclick="addDay()">+ Kivétel</button></div>'+Object.keys(doc.special).sort().map(k=>hours(k,doc.special[k],"doc.special['"+k+"']")).join('')+'<h1>Heti rend</h1><p>Zárva tartáshoz töröld a nap mindkét idősávját.</p>'+days.map((d,i)=>hours(d,doc.week[i],'doc.week['+i+']')).join('')}
 function addDay(){let d=$('#day').value;if(!d||d in doc.special)return msg('Válassz új dátumot.');doc.special[d]=[];change();draw()}
+let delivery={},ready=false,chosen=null
+async function loadDelivery(){
+try{const result=await post('/rest/v1/rpc/gg_news_push',{op:'status'})
+ready=!!result&&typeof result==='object'&&!Array.isArray(result)&&!result.doc
+if(ready)delivery=result
+}catch{ready=false}}
+function active(x){const now=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Budapest'});return x.start<=now&&now<=x.end}
+function snippet(x){return Array.from(x.body.trim()).slice(0,140).join('')||'Nézd meg a Globo Gym híreit!'}
+function pushPanel(x,i){
+let state=delivery[x.pushId],reason=!ready?'Az értesítésekhez ellenőrizd a 11-push.sql telepítését.':state==='accepted'?'✓ A Firebase már fogadta ezt az értesítést.':state==='pending'?'A küldés eredménye bizonytalan. Az ismétlést letiltottuk.':!active(x)?'Csak az éppen látható hírről küldhetsz értesítést. Nincs automatikus időzítés.':''
+if(reason){if(chosen===x)chosen=null;return '<div class=push><small>'+reason+'</small></div>'}
+return '<div class=push><label><input type=checkbox '+(chosen===x?'checked':'')+' onchange="selectPush('+i+',this.checked)">Értesítés küldése a feliratkozóknak</label><small>'+(state==='failed'?'Az előző küldés sikertelen volt. ':'')+'Közzétételkor minden feliratkozott telefonra. Egyszerre egy hírt választhatsz.</small>'+(chosen===x?'<strong>'+escape(x.title.trim()||'A hír címe')+'</strong><small>'+escape(snippet(x))+'</small>':'')+'</div>'}
+function selectPush(i,on){chosen=on?doc.news[i]:null;change();draw()}
 function addNews(){if(doc.news.length>=12)return msg('Legfeljebb 12 bejegyzés lehet.');let d=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Budapest'});doc.news.unshift({kind:'Hír',title:'',body:'',start:d,end:d,image:''});change();draw()}
-function news(){return '<button onclick="addNews()">+ Hír vagy akció</button><p>A megadott első és utolsó napon is megjelenik. A képeket mentés előtt tömörítjük.</p>'+doc.news.map((x,i)=>{
-const set=k=>"doc.news["+i+"]."+k+"=this.value;change()"
-return '<article><select onchange="'+set('kind')+'"><option>Hír</option><option '+(x.kind==='Akció'?'selected':'')+'>Akció</option></select><label>Cím<input maxlength=90 value="'+escape(x.title)+'" oninput="'+set('title')+'"></label><label>Szöveg<textarea rows=4 maxlength=1600 oninput="'+set('body')+'">'+escape(x.body)+'</textarea></label><div class=row>'+['start','end'].map((k,j)=>'<label>'+(j?'Utolsó nap':'Első nap')+'<input type=date value="'+escape(x[k])+'" onchange="'+set(k)+'"></label>').join('')+'</div><input type=file accept="image/jpeg,image/png,image/webp" onchange="photo(this,'+i+')">'+(x.image?'<img alt="Előnézet" src="data:image/jpeg;base64,'+escape(x.image)+'"><button onclick="doc.news['+i+'].image=\'\';change();draw()">Kép eltávolítása</button>':'')+'<button class=danger onclick="removeNews('+i+')">Bejegyzés törlése</button></article>'}).join('')}
-function removeNews(i){if(confirm('Törlöd a bejegyzést?')){doc.news.splice(i,1);change();draw()}}
+async function testPush(btn){
+ btn.disabled=true;msg('Ellenőrzés folyamatban…')
+ try{
+ const result=await post('/functions/v1/globo-news',{test:true})
+ msg(({validated:'Sikeres próba. A Firebase elfogadta a kérést. Senki nem kapott üzenetet.',check:'Ellenőrizd az SQL telepítését és az adminbelépést.',config:'Ellenőrizd a GLOBO_FCM_JSON titkot és a projektet.',failed:'Ellenőrizd a Firebase Cloud Messaging API engedélyeit.'})[result.state]||'A próba nem sikerült.')
+ }catch{msg('A globo-news nem érhető el. Ellenőrizd a telepítést és a belépést.')}finally{btn.disabled=false}}
+function news(){return '<button onclick="testPush(this)">Kapcsolatpróba küldés nélkül</button><button onclick="addNews()">+ Hír vagy akció</button><p>A megadott első és utolsó napon is megjelenik. A képeket mentés előtt tömörítjük.</p>'+doc.news.map((x,i)=>{
+const set=k=>"doc.news["+i+"]."+k+"=this.value;change();this.closest('article').querySelector('.push').outerHTML=pushPanel(doc.news["+i+"],"+i+")"
+return '<article><select onchange="'+set('kind')+'"><option>Hír</option><option '+(x.kind==='Akció'?'selected':'')+'>Akció</option></select><label>Cím<input maxlength=90 value="'+escape(x.title)+'" oninput="'+set('title')+'"></label><label>Szöveg<textarea rows=4 maxlength=1600 oninput="'+set('body')+'">'+escape(x.body)+'</textarea></label><div class=row>'+['start','end'].map((k,j)=>'<label>'+(j?'Utolsó nap':'Első nap')+'<input type=date value="'+escape(x[k])+'" onchange="'+set(k)+'"></label>').join('')+'</div><input type=file accept="image/jpeg,image/png,image/webp" onchange="photo(this,'+i+')">'+(x.image?'<img alt="Előnézet" src="data:image/jpeg;base64,'+escape(x.image)+'"><button onclick="doc.news['+i+'].image=\'\';change();draw()">Kép eltávolítása</button>':'')+pushPanel(x,i)+'<button class=danger onclick="removeNews('+i+')">Bejegyzés törlése</button></article>'}).join('')}
+function removeNews(i){if(confirm('Törlöd a bejegyzést?')){if(chosen===doc.news[i])chosen=null;doc.news.splice(i,1);change();draw()}}
 async function photo(el,i){if(!el.files.length)return;const item=doc.news[i];work++;try{
 const img=await createImageBitmap(el.files[0]),c=document.createElement('canvas')
 for(let w=1100;w>=300;w-=100){const ratio=Math.min(1,w/Math.max(img.width,img.height));c.width=img.width*ratio;c.height=img.height*ratio;c.getContext('2d').drawImage(img,0,0,c.width,c.height)
@@ -50,8 +69,21 @@ if(doc.prices.some(v=>!Number.isInteger(v)||v<0||v>9999999))return msg('Minden �
 if([...doc.week,...Object.values(doc.special)].some(a=>a.some(([s,e],i)=>s>=e||i&&a[i-1][1]>s)))return msg('Ellenőrizd az idősávok sorrendjét és az átfedéseket.')
 if(doc.news.some(x=>!x.title.trim()||!x.start||!x.end||x.start>x.end))return msg('Minden bejegyzéshez cím és érvényes dátum kell.')
 if(JSON.stringify(doc).length>1950000)return msg('Túl sok kép. Törölj régi bejegyzést.')
-if(!confirm('Közzéteszed a változásokat a Globo Gym alkalmazásban?'))return
+const push=chosen
+if(push&&(!ready||!doc.news.includes(push)||!active(push)))return msg('Csak ma látható hírről küldhetsz értesítést.')
+if(!confirm(push?'Közzéteszed a változásokat és elküldöd ezt minden feliratkozott telefonra?\n\n'+push.title.trim()+'\n'+snippet(push):'Közzéteszed a változásokat értesítés nélkül?'))return
+if(push&&!push.pushId)push.pushId=crypto.randomUUID()
 $('#edit').inert=true;$('#save').disabled=true;msg('Mentés…')
-try{const b=await manage({expected:revision,payload:doc});revision=b.revision;dirty=false;msg('Közzétéve · '+revision+'. változat')}
+try{const b=await manage({expected:revision,payload:doc});revision=b.revision;dirty=false;chosen=null;msg('Közzétéve · '+revision+'. változat')
+if(push){
+msg('A hír megjelent. Értesítés küldése…')
+let result='pending'
+try{const response=await post('/functions/v1/globo-news',{id:push.pushId,revision});result=response.state||'pending'}catch{}
+await loadDelivery()
+let state=delivery[push.pushId]||result
+if(!delivery[push.pushId]&&state!=='config'&&state!=='check')delivery[push.pushId]=state
+draw()
+msg('Hír közzétéve. '+(state==='accepted'?'A Firebase fogadta az értesítést.':result==='config'?'Ellenőrizd a Firebase titkos kulcsát.':state==='failed'?'A küldés sikertelen. Ellenőrizd az FCM-jogosultságot.':'Nincs visszaigazolás. Ellenőrizd a szerver beállításait és töltsd újra az oldalt.'))
+}}
 catch(e){msg(e.message)}finally{$('#edit').inert=false;$('#save').disabled=false}}
 </script></html>
