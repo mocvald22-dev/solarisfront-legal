@@ -1,0 +1,92 @@
+<!doctype html><html lang="hu"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>Globo Gym • Fiók és bérletek</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090c11;color:#f7fafb;font:16px/1.5 system-ui}main{max-width:510px;margin:auto;padding:32px 19px}header{font:bold italic 25px Arial;letter-spacing:-1px;margin-bottom:28px}em,small{color:#52f2d2}small{float:right;font:12px system-ui;letter-spacing:1px}nav{display:flex;gap:6px}nav button{background:#494e54;color:white;padding:13px 3px;font-size:13px}h1{font-size:26px;margin:26px 0 0}p{color:#d5dde3}input,button{width:100%;border:0;border-radius:13px;padding:14px;font:inherit;margin:5px 0 14px}input{background:#292c31;color:white;border:1px solid #707780}button{background:#48ebcb;color:#132c29;font-weight:bold;cursor:pointer}button:disabled{opacity:.55}button.alt{background:transparent;color:#54f2d2;border:1px solid #67737a}.active{color:#153b34;background:#48ebcb}label{font-size:14px}article{padding:18px;border-radius:16px;background:#464b52;margin:14px 0}strong{font-size:24px;color:#52f2d2;display:block;overflow-wrap:anywhere}#notice{color:#ffdc99;white-space:pre-line}footer{font-size:13px;color:#bac7cf;border-top:1px solid #596168;padding:14px 0}
+</style><main><header>GLOBO <em>GYM</em><small>FIÓKKEZELÉS</small></header><nav></nav><div id="panel"></div><p role=status id=notice></p><footer>Globo Gym · A munkamenet az oldal újratöltéséig él. A tesztfiók megmarad.</footer></main>
+<script>
+const url='https://xpghjdwntylloetflnxp.supabase.co',api='sb_publishable_OumbW0TY7LxlEEKrAMb-mw_WvNqIT6U',panel=document.querySelector('#panel'),notice=document.querySelector('#notice')
+let token='',busy=false
+const input=(id,text,type='text')=>'<label>'+text+'<input autocomplete="off" required type="'+type+'" id="'+id+'"></label>'
+const value=id=>document.getElementById(id).value
+async function call(path,body,access=''){
+const headers={apikey:api,'Content-Type':'application/json'}
+if(access)headers.Authorization='Bearer '+access
+const r=await fetch(url+path,{method:'POST',headers,body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(25000)})
+const a=await r.json().catch(()=>({}))
+if(!r.ok){
+let message=({NO_MATCH:'A név és a kártya nem tartozik egy aktív fiókhoz.',ADMIN_ONLY:'Ehhez tulajdonosi fiók kell.',DIFFERENT_MEMBERS:'A kártyák külön vendégekhez tartoznak. Nem kapcsoltam össze őket.',MISSING_OR_DUPLICATE:'Hiányzó vagy ismételt kártya. Ellenőrizd a szinkronizálást.',UNLINKED:'Ehhez a fiókhoz még nincs bérlet rendelve.'})[a.message]
+if(!message&&path.startsWith('/functions'))message=({403:'A kód érvénytelen vagy lejárt.',409:'A kód időközben lejárt vagy elfogyott.',422:'A fiók létrehozása sikertelen. Ellenőrizd a nevet és a jelszót.'})[r.status]
+throw Error(message||(path.startsWith('/auth')?'Sikertelen belépés. Ellenőrizd a megadott adatokat.':'Kapcsolati vagy beállítási hiba ('+r.status+').'))}
+return a}
+const rpc=(name,data={})=>call('/rest/v1/rpc/'+name,data,token)
+async function run(fn){if(busy)return;busy=true;notice.textContent='Kapcsolódás…';document.querySelectorAll('button').forEach(b=>b.disabled=true)
+try{await fn();notice.textContent=''}catch(e){notice.textContent=e.message}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false)}}
+function passwordProblem(){
+ const p=value('pw'),n=new TextEncoder().encode(p).length
+ if(p.length<12)return 'Túl rövid a jelszó. Legalább 12 karakter kell, még '+(12-p.length)+' hiányzik.'
+ if(n>72)return 'Túl hosszú a jelszó ('+n+' bájt). Legfeljebb 72 bájt lehet. Az ékezetes betűk több bájtot foglalhatnak.'
+ if(p!==value('again'))return 'A két jelszó nem egyezik. Ellenőrizd a szóközöket is.'
+ return ''
+}
+function tab(i){
+token='';notice.textContent=''
+document.querySelector('nav').innerHTML=['Aktiválás','Belépés','Recepció'].map((t,j)=>'<button class="'+(i==j?'active':'')+'" onclick="tab('+j+')">'+t+'</button>').join('')
+panel.innerHTML='<h1>'+['Fiók létrehozása','Saját bérleteim','Tulajdonosi belépés'][i]+'</h1><p>'+['A recepción kapott kód 15 percig érvényes. Válassz 4–24 karakteres felhasználónevet angol betűkkel, számokkal vagy aláhúzással.','A felhasználóneveddel lépj be.','A foglalóoldalhoz használt adminfiókoddal lépj be.'][i]+'</p><form id=login>'+(i===0?input('key','Aktiválókód'):'')+input('user',i===2?'Admin e-mail-cím':'Felhasználónév',i===2?'email':'text')+input('pw',i===0?'Jelszó · legalább 12 karakter':'Jelszó','password')+(i===0?input('again','Jelszó ismét','password'):'')+'<button>'+(i===0?'Aktiválás':'Belépés')+'</button></form>'
+if(i===0){
+ const hint=document.createElement('div')
+ hint.setAttribute('role','status')
+ hint.style.marginBottom='12px'
+ panel.querySelector('form button').before(hint)
+ function update(){
+ const p=value('pw'),problem=passwordProblem()
+ hint.style.color=problem?'#ffdc99':'#52f2d2'
+ hint.textContent=!p?'':problem||'A jelszavak egyeznek, a hossz megfelelő.'
+ if(notice.dataset.pw==='1'){notice.textContent='';delete notice.dataset.pw}
+ }
+ for(const id of ['pw','again'])document.getElementById(id).oninput=update
+}
+document.querySelector('#login').onsubmit=e=>{e.preventDefault();run(async()=>{
+let username=value('user').trim().toLowerCase(),password=value('pw')
+if(i!==2&&!/^[a-z0-9_]{4,24}$/.test(username))throw Error('Ellenőrizd a felhasználónevet.')
+if(i===0){const k=value('key').toUpperCase().replace(/[-\s]/g,'')
+if(!/^[A-F0-9]{24}$/.test(k))throw Error('Az aktiválókód 24 karakteres.')
+const problem=passwordProblem();if(problem){document.getElementById('pw').oninput();return}
+await call('/functions/v1/gg-register',{k,username,password})
+tab(1);document.querySelector('#user').value=username;panel.querySelector('p').textContent='A fiók elkészült. Lépj be az új jelszóval.';return}
+const session=await call('/auth/v1/token?grant_type=password',{email:i===2?username:username+'@members.globogym.invalid',password})
+token=session.access_token
+if(i===2){if(await rpc('gym_is_admin')!==true)throw Error('Nincs adminjog.');reception()}else await wallet()
+})}}
+const exitBtn='<button class=alt onclick="run(logout)">Kijelentkezés</button>'
+async function logout(){try{await call('/auth/v1/logout?scope=local',{},token)}finally{tab(1)}}
+function reception(){panel.innerHTML='<h1>Recepció</h1><p>Laptopos próba két virtuális bérlettel. Valódi tesztfiók jön létre, Excel-adat nélkül.</p><button onclick="run(()=>issue(true))">Próbakód készítése</button><div id=result></div><article><b>Éles kártyák</b><p>Csak személyes azonosítás után. Új kártya hozzáadásához a régi kódot is add meg. Új kód kiadása a korábbit érvényteleníti.</p>'+input('codes','Kártyák vesszővel, például *241, *368')+'<button onclick="run(()=>issue(false))">Kártyák ellenőrzése</button></article><article><b>Elfelejtett jelszó</b><p>Előbb azonosítsd személyesen a vendéget. Egy kártyafotó önmagában nem elég. Új kód kiadása érvényteleníti az előzőt.</p>'+input('resetName','Vendég felhasználóneve')+input('resetCard','A vendég egyik kártyakódja')+'<button onclick="run(resetCode)">Egyszeri jelszóhelyreállító kód</button><div id=resetOut></div></article>'+exitBtn}
+async function resetCode(){
+ const username=value('resetName').trim().toLowerCase(),card_code=value('resetCard').trim().replace(/^\*/,'')
+ const box=document.getElementById('resetOut')
+ box.textContent=''
+ if(!/^[a-z0-9_]{4,24}$/.test(username)||!/^\d+$/.test(card_code))throw Error('Ellenőrizd a nevet és a kártyaszámot.')
+ if(!confirm('Személyesen ellenőrizted a vendég kilétét? A helyreállító kóddal új jelszót adhat meg.'))return
+ const data=await rpc('gg_reset_issue',{username,card_code})
+ const result=document.createElement('strong')
+ result.style.overflowWrap='anywhere'
+ result.textContent=data.code.match(/.{4}/g).join('-')
+ box.append(result,document.createTextNode('Egyszer használható, érvényes '+new Date(data.until).toLocaleTimeString('hu-HU')+'-ig.'))
+ const hide=document.createElement('button');hide.textContent='Kód elrejtése';hide.onclick=()=>box.replaceChildren();box.append(hide)
+ setTimeout(()=>{if(result.isConnected)box.replaceChildren()},60000)
+}
+async function issue(trial){const out=document.querySelector('#result');out.textContent=''
+const codes=trial?[]:value('codes').trim().split(/[,;\s]+/).map(x=>x.replace(/^\*/,''));if(!trial&&codes.some(x=>!/^\d+$/.test(x)))throw Error('Csak kártyakódot adj meg.')
+let a=await rpc('gg_issue',{codes,trial,confirm_link:false})
+if(a.review){if(!confirm('Egy vendéghez tartozó kártyák: '+a.cards.join(', ')+'\n'+(a.handle?'Fiók: '+a.handle:'Még nincs fiók.')+'\nMegerősíted az összekapcsolást?'))return
+a=await rpc('gg_issue',{codes,trial,confirm_link:true})}
+if(a.linked){out.textContent='Kártyák kapcsolva: '+a.handle;return}
+out.innerHTML='<article>'+(trial?'Próbakód':'Aktiválókód')+'<strong></strong><p>Érvényes eddig: '+new Date(a.until).toLocaleTimeString('hu-HU')+'</p><button class=alt id=copy>Másolás</button></article>'
+out.querySelector('strong').textContent=a.key.match(/.{4}/g).join('-')
+out.querySelector('button').onclick=async e=>{try{await navigator.clipboard.writeText(a.key);e.target.textContent='Kimásolva'}catch{notice.textContent='Jelöld ki és másold ki kézzel a kódot.'}}}
+async function wallet(){const a=await rpc('gg_wallet')
+panel.innerHTML='<h1>Bérleteim</h1><p></p><div id=cards></div><button onclick="run(wallet)">Frissítés</button>'+exitBtn
+panel.querySelector('p').textContent=a.handle+(a.trial?' · Próba, belépésre nem használható':' · Utolsó mentés a szerveren: '+new Date(a.sync).toLocaleString('hu-HU'))
+const names={gym30:'Havi kondibérlet',gym10:'Terem · 10',gym15:'Terem · 15',group10:'Csoportos · 10',group15:'Csoportos · 15',infra4:'Infra · 4',infra8:'Infra · 8',infra15:'Infra · 15'}
+for(const c of a.cards){const el=document.createElement('article');el.innerHTML='<b></b><strong></strong><p></p>';el.querySelector('b').textContent=names[c.kind]+' · '+c.code;el.querySelector('strong').textContent=c.remaining===null?'Korlátlan':c.remaining+' alkalom';el.querySelector('p').textContent=a.trial?'Mintabérlet':'Lejárat: '+c.expires+(c.carry?' · Áthozott: '+c.carry:'');panel.querySelector('#cards').append(el)}
+if(!a.cards.length)panel.querySelector('#cards').textContent='Nincs szinkronizált bérlet.'}
+tab(0)
+</script></html>
